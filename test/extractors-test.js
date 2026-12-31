@@ -95,6 +95,46 @@ describe('Token extractor', function() {
 
             expect(token).to.equal('abcd123');
         });
+
+
+        it('should find the parameter among others and ignore the hash', function() {
+            var req = new Request();
+            req.url += 'path?a=1&test_param=abcd123&b=?#test_param=hash';
+
+            expect(extractor(req)).to.equal('abcd123');
+        });
+
+
+        it('should ignore a query string inside the hash', function() {
+            var req = new Request();
+            req.url += '#?test_param=abcd123';
+
+            expect(extractor(req)).to.be.null;
+        });
+
+
+        it('should decode the value', function() {
+            var req = new Request();
+            req.url += '?test_param=a%2Bb+c';
+
+            expect(extractor(req)).to.equal('a+b c');
+        });
+
+
+        it('should support absolute urls', function() {
+            var req = new Request();
+            req.url = 'http://example.com/path?test_param=abcd123';
+
+            expect(extractor(req)).to.equal('abcd123');
+        });
+
+
+        it('should not pick one value when the parameter is repeated', function() {
+            var req = new Request();
+            req.url += '?test_param=first&test_param=second';
+
+            expect(extractor(req)).to.deep.equal(['first', 'second']);
+        });
     });
 
 
