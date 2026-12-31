@@ -242,4 +242,114 @@ describe('Strategy', function() {
             expect(errorMessage).to.equal('Error occurred looking for the secret');
         });
     });
+
+
+    describe('handling errors that are thrown or rejected by user supplied functions', function() {
+
+        // Runs a strategy and calls back with the error it reports.
+        function authenticate(overrides, verify, onError) {
+            var opts = {
+                jwtFromRequest: function() { return 'an undecoded jwt string'; }
+            };
+            if (overrides.secretOrKeyProvider) {
+                opts.secretOrKeyProvider = overrides.secretOrKeyProvider;
+            } else {
+                opts.secretOrKey = 'secret';
+            }
+            opts.passReqToCallback = overrides.passReqToCallback;
+
+            chai.passport.use(new Strategy(opts, verify))
+                .success(overrides.success || function() { onError(new Error('unexpected success')); })
+                .fail(function() { onError(new Error('unexpected fail')); })
+                .error(onError)
+                .authenticate();
+        }
+
+        function unusedVerify() {
+            throw new Error('verify should not be called');
+        }
+
+        it('should error when verify returns a promise that rejects', function(done) {
+            authenticate({}, function() {
+                return Promise.reject(new Error('REJECTED'));
+            }, function(err) {
+                expect(err).to.be.an.instanceof(Error);
+                expect(err.message).to.equal('REJECTED');
+                done();
+            });
+        });
+
+        it('should error when verify rejects and passReqToCallback is true', function(done) {
+            authenticate({passReqToCallback: true}, function() {
+                return Promise.reject(new Error('REJECTED'));
+            }, function(err) {
+                expect(err.message).to.equal('REJECTED');
+                done();
+            });
+        });
+
+        // passport calls next(err), and a falsy err would let the request continue unauthenticated.
+        it('should report a truthy error when verify rejects without a reason', function(done) {
+            authenticate({}, function() {
+                return Promise.reject();
+            }, function(err) {
+                expect(err).to.be.an.instanceof(Error);
+                expect(err.message).to.match(/verify callback/);
+                done();
+            });
+        });
+
+        it('should report a truthy error when verify throws a falsy value', function(done) {
+            authenticate({}, function() {
+                throw undefined;
+            }, function(err) {
+                expect(err).to.be.an.instanceof(Error);
+                expect(err.message).to.match(/verify callback/);
+                done();
+            });
+        });
+
+        it('should error when secretOrKeyProvider returns a promise that rejects', function(done) {
+            authenticate({secretOrKeyProvider: function() {
+                return Promise.reject(new Error('NO KEY'));
+            }}, unusedVerify, function(err) {
+                expect(err).to.be.an.instanceof(Error);
+                expect(err.message).to.equal('NO KEY');
+                done();
+            });
+        });
+
+        it('should report a truthy error when secretOrKeyProvider rejects without a reason', function(done) {
+            authenticate({secretOrKeyProvider: function() {
+                return Promise.reject();
+            }}, unusedVerify, function(err) {
+                expect(err).to.be.an.instanceof(Error);
+                expect(err.message).to.match(/secretOrKeyProvider/);
+                done();
+            });
+        });
+
+        it('should still succeed when an async verify calls done', function(done) {
+            authenticate({success: function(user) {
+                expect(user.user_id).to.equal(1);
+                done();
+            }}, function(jwt_payload, next) {
+                return Promise.resolve().then(function() { next(null, {user_id: 1}); });
+            }, done);
+        });
+
+        // Some query builders return lazy thenables that execute (again) when then() is called.
+        it('should not call then on a returned value that is not a promise', function(done) {
+            var query = { then: sinon.spy() };
+            authenticate({success: function() {
+                setImmediate(function() {
+                    expect(query.then.called).to.equal(false);
+                    done();
+                });
+            }}, function(jwt_payload, next) {
+                next(null, {user_id: 1});
+                return query;
+            }, done);
+        });
+    });
 });

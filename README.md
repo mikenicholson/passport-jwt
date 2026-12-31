@@ -56,6 +56,11 @@ Pass here an options object for any other option you can pass the jsonwebtoken v
 * `done` is a passport error first callback accepting arguments
   done(error, user, info)
 
+`verify` and `secretOrKeyProvider` may be `async` functions. If the promise they
+return rejects, the error goes to your application's error handling, normally
+producing a 500 response rather than a 401. The value the promise resolves to is
+ignored, so `done` must still be called to complete the request.
+
 An example configuration which reads the JWT from the http
 Authorization header with the scheme 'bearer':
 
