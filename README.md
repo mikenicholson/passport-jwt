@@ -49,6 +49,8 @@ extracted from the request or verified.
   callback. i.e. verify(request, jwt_payload, done_callback).
 * `jsonWebTokenOptions`: passport-jwt is verifying the token using [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken).
 Pass here an options object for any other option you can pass the jsonwebtoken verifier. (i.e maxAge)
+`issuer`, `audience` and `algorithms` are also accepted here, but the top level options above take precedence when set.
+`ignoreExpiration` is ignored here and must be set at the top level.
 
 `verify` is a function with the parameters `verify(jwt_payload, done)`
 
