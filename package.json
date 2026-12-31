@@ -21,6 +21,9 @@
   ],
   "author": "Mike Nicholson",
   "license": "MIT",
+  "engines": {
+    "node": ">=12"
+  },
   "bugs": {
     "url": "https://github.com/mikenicholson/passport-jwt/issues"
   },
