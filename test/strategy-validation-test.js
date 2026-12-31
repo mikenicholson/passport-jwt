@@ -2,6 +2,7 @@ var Strategy = require('../lib/strategy')
     , chai = require('chai')
     , test_data = require('./testdata')
     , sinon = require('sinon')
+    , jwt = require('jsonwebtoken')
     , extract_jwt = require('../lib/extract_jwt');
 
 describe('Strategy', function() {
@@ -177,6 +178,77 @@ describe('Strategy', function() {
             expect(info).to.be.an.instanceof(Error);
         });
 
+    });
+
+
+    describe('verification options passed in jsonWebTokenOptions', function() {
+        var stubbedVerifier;
+
+        // Use the real verifier to check that tokens are actually accepted or rejected.
+        before(function() {
+            stubbedVerifier = Strategy.JwtVerifier;
+            Strategy.JwtVerifier = require('../lib/verify_jwt');
+        });
+
+        after(function() {
+            Strategy.JwtVerifier = stubbedVerifier;
+        });
+
+        // Calls back with undefined if the token is accepted or the error message if it is rejected.
+        function authenticate(options, token, done) {
+            // Assertions must run outside of the strategy, which catches anything thrown by verify.
+            var callback = function(message) {
+                setImmediate(done, message);
+            };
+            options.secretOrKey = 'secret';
+            options.jwtFromRequest = function() { return token; };
+            chai.passport.use(new Strategy(options, function(payload, next) { next(null, {}); }))
+                .success(function() { callback(); })
+                .fail(function(err) { callback(err.message); })
+                .error(function(err) { callback('unexpected error: ' + err); })
+                .authenticate();
+        }
+
+        function expectResult(options, token, expected) {
+            return function(done) {
+                authenticate(options, token, function(message) {
+                    if (expected) {
+                        expect(message).to.match(expected);
+                    } else {
+                        expect(message).to.equal(undefined);
+                    }
+                    done();
+                });
+            };
+        }
+
+        var token = jwt.sign({aud: 'service-b', iss: 'issuer-b'}, 'secret', {algorithm: 'HS512'});
+        var expired = jwt.sign({exp: 1}, 'secret');
+
+        it('should reject a token with the wrong audience',
+            expectResult({jsonWebTokenOptions: {audience: 'service-a'}}, token, /^jwt audience invalid/));
+
+        it('should reject a token with the wrong issuer',
+            expectResult({jsonWebTokenOptions: {issuer: 'issuer-a'}}, token, /^jwt issuer invalid/));
+
+        it('should reject a token signed with an algorithm that is not allowed',
+            expectResult({jsonWebTokenOptions: {algorithms: ['HS256']}}, token, /^invalid algorithm/));
+
+        it('should accept a token which matches all of the options',
+            expectResult({jsonWebTokenOptions: {audience: 'service-b', issuer: 'issuer-b', algorithms: ['HS512']}}, token));
+
+        it('should not let a null top level option disable a check',
+            expectResult({audience: null, jsonWebTokenOptions: {audience: 'service-a'}}, token, /^jwt audience invalid/));
+
+        it('should reject when only the jsonWebTokenOptions value matches',
+            expectResult({audience: 'service-a', jsonWebTokenOptions: {audience: 'service-b'}}, token, /^jwt audience invalid/));
+
+        it('should accept when only the top level value matches',
+            expectResult({audience: 'service-b', jsonWebTokenOptions: {audience: 'service-a'}}, token));
+
+        // Honoring this would make applications which already set it start accepting expired tokens.
+        it('should ignore ignoreExpiration',
+            expectResult({jsonWebTokenOptions: {ignoreExpiration: true}}, expired, /^jwt expired/));
     });
 
 });
