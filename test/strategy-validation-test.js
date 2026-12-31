@@ -182,26 +182,16 @@ describe('Strategy', function() {
 
 
     describe('verification options passed in jsonWebTokenOptions', function() {
-        var stubbedVerifier, tokens;
+        var stubbedVerifier;
 
         // Use the real verifier to check that tokens are actually accepted or rejected.
         before(function() {
-            // jsonwebtoken 9 can't sign or verify without KeyObject, which Node.js 10 doesn't have.
-            if (!require('crypto').KeyObject) {
-                return this.skip();
-            }
-            tokens = {
-                serviceB: jwt.sign({aud: 'service-b', iss: 'issuer-b'}, 'secret', {algorithm: 'HS512'}),
-                expired: jwt.sign({exp: 1}, 'secret')
-            };
             stubbedVerifier = Strategy.JwtVerifier;
             Strategy.JwtVerifier = require('../lib/verify_jwt');
         });
 
         after(function() {
-            if (stubbedVerifier) {
-                Strategy.JwtVerifier = stubbedVerifier;
-            }
+            Strategy.JwtVerifier = stubbedVerifier;
         });
 
         // Calls back with undefined if the token is accepted or the error message if it is rejected.
@@ -219,9 +209,9 @@ describe('Strategy', function() {
                 .authenticate();
         }
 
-        function expectResult(options, tokenName, expected) {
+        function expectResult(options, token, expected) {
             return function(done) {
-                authenticate(options, tokens[tokenName], function(message) {
+                authenticate(options, token, function(message) {
                     if (expected) {
                         expect(message).to.match(expected);
                     } else {
@@ -232,30 +222,33 @@ describe('Strategy', function() {
             };
         }
 
+        var token = jwt.sign({aud: 'service-b', iss: 'issuer-b'}, 'secret', {algorithm: 'HS512'});
+        var expired = jwt.sign({exp: 1}, 'secret');
+
         it('should reject a token with the wrong audience',
-            expectResult({jsonWebTokenOptions: {audience: 'service-a'}}, 'serviceB', /^jwt audience invalid/));
+            expectResult({jsonWebTokenOptions: {audience: 'service-a'}}, token, /^jwt audience invalid/));
 
         it('should reject a token with the wrong issuer',
-            expectResult({jsonWebTokenOptions: {issuer: 'issuer-a'}}, 'serviceB', /^jwt issuer invalid/));
+            expectResult({jsonWebTokenOptions: {issuer: 'issuer-a'}}, token, /^jwt issuer invalid/));
 
         it('should reject a token signed with an algorithm that is not allowed',
-            expectResult({jsonWebTokenOptions: {algorithms: ['HS256']}}, 'serviceB', /^invalid algorithm/));
+            expectResult({jsonWebTokenOptions: {algorithms: ['HS256']}}, token, /^invalid algorithm/));
 
         it('should accept a token which matches all of the options',
-            expectResult({jsonWebTokenOptions: {audience: 'service-b', issuer: 'issuer-b', algorithms: ['HS512']}}, 'serviceB'));
+            expectResult({jsonWebTokenOptions: {audience: 'service-b', issuer: 'issuer-b', algorithms: ['HS512']}}, token));
 
         it('should not let a null top level option disable a check',
-            expectResult({audience: null, jsonWebTokenOptions: {audience: 'service-a'}}, 'serviceB', /^jwt audience invalid/));
+            expectResult({audience: null, jsonWebTokenOptions: {audience: 'service-a'}}, token, /^jwt audience invalid/));
 
         it('should reject when only the jsonWebTokenOptions value matches',
-            expectResult({audience: 'service-a', jsonWebTokenOptions: {audience: 'service-b'}}, 'serviceB', /^jwt audience invalid/));
+            expectResult({audience: 'service-a', jsonWebTokenOptions: {audience: 'service-b'}}, token, /^jwt audience invalid/));
 
         it('should accept when only the top level value matches',
-            expectResult({audience: 'service-b', jsonWebTokenOptions: {audience: 'service-a'}}, 'serviceB'));
+            expectResult({audience: 'service-b', jsonWebTokenOptions: {audience: 'service-a'}}, token));
 
         // Honoring this would make applications which already set it start accepting expired tokens.
         it('should ignore ignoreExpiration',
-            expectResult({jsonWebTokenOptions: {ignoreExpiration: true}}, 'expired', /^jwt expired/));
+            expectResult({jsonWebTokenOptions: {ignoreExpiration: true}}, expired, /^jwt expired/));
     });
 
 });
